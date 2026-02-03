@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>O Intruso - Jogo Social</title>
+    
+    <!-- 1. Carregando o Tailwind CSS (Estilos) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- 2. Carregando React e ReactDOM (O Motor do App) -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    
+    <!-- 3. Carregando Babel (Para entender o código JSX no navegador) -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+        body { background-color: #0f172a; color: white; font-family: sans-serif; overflow-x: hidden; }
+        /* Animações simples */
+        @keyframes pulse-slow {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.8; }
+        }
+        .animate-pulse-slow {
+            animation: pulse-slow 3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+    </style>
+</head>
+<body>
+    <!-- Onde o React vai desenhar o jogo -->
+    <div id="root"></div>
+
+    <!-- O Código do Jogo -->
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // --- ÍCONES SVG ---
+        const IconBase = ({ children, className, size = 24, ...props }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} {...props}>{children}</svg>
+        );
+        const Users = (props) => <IconBase {...props}><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></IconBase>;
+        const Eye = (props) => <IconBase {...props}><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></IconBase>;
+        const EyeOff = (props) => <IconBase {...props}><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></IconBase>;
+        const Vote = (props) => <IconBase {...props}><path d="m9 12 2 2 4-4"/><path d="M5 7c0-1.1.9-2 2-2h10a2 2 0 0 1 2 2v12H5V7Z"/><path d="M22 19H2"/></IconBase>;
+        const Skull = (props) => <IconBase {...props}><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><path d="M8 20v2h8v-2"/><path d="m12.5 17-.5-1-.5 1h1z"/><path d="M16 20a2 2 0 0 0 1.56-3.25 8 8 0 1 0-11.12 0A2 2 0 0 0 8 20"/></IconBase>;
+        const Heart = (props) => <IconBase {...props}><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></IconBase>;
+        const Play = (props) => <IconBase {...props}><polygon points="5 3 19 12 5 21 5 3"/></IconBase>;
+        const RefreshCw = (props) => <IconBase {...props}><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></IconBase>;
+        const Award = (props) => <IconBase {...props}><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></IconBase>;
+        const Filter = (props) => <IconBase {...props}><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></IconBase>;
+        const Check = (props) => <IconBase {...props}><polyline points="20 6 9 17 4 12"/></IconBase>;
+        const XIcon = (props) => <IconBase {...props}><path d="M18 6 6 18"/><path d="m6 6 12 12"/></IconBase>;
+        const Maximize = (props) => <IconBase {...props}><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></IconBase>;
+
+
+        // --- BANCO DE DADOS DE PALAVRAS ---
+        const WORD_DATABASE = [
+            // TEMA: ALIMENTOS
+            { category: 'Alimentos', comum: "Coxinha", intruso: "Empada" },
+            { category: 'Alimentos', comum: "Pizza", intruso: "Lasanha" },
+            { category: 'Alimentos', comum: "Hambúrguer", intruso: "Sanduíche" },
+            { category: 'Alimentos', comum: "Brigadeiro", intruso: "Beijinho" },
+            { category: 'Alimentos', comum: "Bolo", intruso: "Torta" },
+            { category: 'Alimentos', comum: "Sorvete", intruso: "Açaí" },
+            { category: 'Alimentos', comum: "Café", intruso: "Chá" },
+            { category: 'Alimentos', comum: "Suco", intruso: "Refrigerante" },
+            { category: 'Alimentos', comum: "Maçã", intruso: "Pera" },
+            { category: 'Alimentos', comum: "Limão", intruso: "Laranja" },
+            { category: 'Alimentos', comum: "Pão de Queijo", intruso: "Biscoito de Polvilho" },
+            { category: 'Alimentos', comum: "Churrasco", intruso: "Feijoada" },
+            { category: 'Alimentos', comum: "Arroz", intruso: "Macarrão" },
+            { category: 'Alimentos', comum: "Feijão", intruso: "Lentilha" },
+            { category: 'Alimentos', comum: "Leite", intruso: "Iogurte" },
+            { category: 'Alimentos', comum: "Manteiga", intruso: "Margarina" },
+            { category: 'Alimentos', comum: "Ketchup", intruso: "Mostarda" },
+            { category: 'Alimentos', comum: "Chocolate", intruso: "Caramelo" },
+            { category: 'Alimentos', comum: "Pipoca", intruso: "Amendoim" },
+            { category: 'Alimentos', comum: "Batata Frita", intruso: "Anéis de Cebola" },
+
+            // TEMA: LUGARES
+            { category: 'Lugares', comum: "Praia", intruso: "Piscina" },
+            { category: 'Lugares', comum: "Cinema", intruso: "Teatro" },
+            { category: 'Lugares', comum: "Escola", intruso: "Faculdade" },
+            { category: 'Lugares', comum: "Hotel", intruso: "Pousada" },
+            { category: 'Lugares', comum: "Padaria", intruso: "Confeitaria" },
+            { category: 'Lugares', comum: "Supermercado", intruso: "Mercado" },
+            { category: 'Lugares', comum: "Shopping", intruso: "Galeria" },
+            { category: 'Lugares', comum: "Rio", intruso: "Lago" },
+            { category: 'Lugares', comum: "Floresta", intruso: "Parque" },
+            { category: 'Lugares', comum: "Museu", intruso: "Exposição" },
+            { category: 'Lugares', comum: "Academia", intruso: "Crossfit" },
+            { category: 'Lugares', comum: "Hospital", intruso: "Farmácia" },
+            { category: 'Lugares', comum: "Restaurante", intruso: "Lanchonete" },
+            { category: 'Lugares', comum: "Aeroporto", intruso: "Rodoviária" },
+            { category: 'Lugares', comum: "Zoológico", intruso: "Aquário" },
+            { category: 'Lugares', comum: "Biblioteca", intruso: "Livraria" },
+            { category: 'Lugares', comum: "Estádio", intruso: "Ginásio" },
+            { category: 'Lugares', comum: "Bar", intruso: "Pub" },
+            { category: 'Lugares', comum: "Cozinha", intruso: "Sala de Jantar" },
+            { category: 'Lugares', comum: "Quarto", intruso: "Sala" },
+
+            // TEMA: OBJETOS & COTIDIANO
+            { category: 'Objetos', comum: "Violão", intruso: "Guitarra" },
+            { category: 'Objetos', comum: "Celular", intruso: "Tablet" },
+            { category: 'Objetos', comum: "Computador", intruso: "Notebook" },
+            { category: 'Objetos', comum: "Copo", intruso: "Caneca" },
+            { category: 'Objetos', comum: "Garfo", intruso: "Colher" },
+            { category: 'Objetos', comum: "Cadeira", intruso: "Poltrona" },
+            { category: 'Objetos', comum: "Cama", intruso: "Sofá" },
+            { category: 'Objetos', comum: "Tênis", intruso: "Sapato" },
+            { category: 'Objetos', comum: "Mochila", intruso: "Mala" },
+            { category: 'Objetos', comum: "Caneta", intruso: "Lápis" },
+            { category: 'Objetos', comum: "Relógio", intruso: "Pulseira" },
+            { category: 'Objetos', comum: "Óculos", intruso: "Lente de Contato" },
+            { category: 'Objetos', comum: "Chave", intruso: "Cartão" },
+            { category: 'Objetos', comum: "Livro", intruso: "Revista" },
+            { category: 'Objetos', comum: "Espelho", intruso: "Vidro" },
+            { category: 'Objetos', comum: "Shampoo", intruso: "Condicionador" },
+            { category: 'Objetos', comum: "Sabonete", intruso: "Detergente" },
+            { category: 'Objetos', comum: "Vassoura", intruso: "Rodo" },
+            { category: 'Objetos', comum: "Carro", intruso: "Moto" },
+            { category: 'Objetos', comum: "Ônibus", intruso: "Trem" },
+        ];
+
+        const ALL_CATEGORIES = [...new Set(WORD_DATABASE.map(item => item.category))];
+        const STARTING_LIVES = 5;
+        const MIN_PLAYERS = 3;
+
+        function App() {
+            const [gamePhase, setGamePhase] = useState('SETUP'); 
+            const [players, setPlayers] = useState([]);
+            const [newPlayerName, setNewPlayerName] = useState('');
+            const [currentRoundWords, setCurrentRoundWords] = useState({ comum: '', intruso: '', category: '' });
+            const [roundCount, setRoundCount] = useState(0);
+            const [selectedCategories, setSelectedCategories] = useState(ALL_CATEGORIES);
+            const [currentPlayerIndex, setCurrentPlayerIndex] = useState(0);
+            const [votes, setVotes] = useState({}); 
+            const [roundResult, setRoundResult] = useState(null);
+
+            // Função para ativar Tela Cheia
+            const toggleFullScreen = () => {
+                if (!document.fullscreenElement) {
+                    document.documentElement.requestFullscreen().catch(e => console.log(e));
+                } else {
+                    if (document.exitFullscreen) {
+                        document.exitFullscreen();
+                    }
+                }
+            };
+
+            const addPlayer = () => {
+                if (newPlayerName.trim() === '') return;
+                setPlayers([...players, {
+                    id: Date.now(),
+                    name: newPlayerName,
+                    lives: STARTING_LIVES,
+                    isDead: false,
+                    role: 'innocent',
+                    word: '',
+                }]);
+                setNewPlayerName('');
+            };
+
+            const toggleCategory = (category) => {
+                if (selectedCategories.includes(category)) {
+                    if (selectedCategories.length > 1) {
+                        setSelectedCategories(prev => prev.filter(c => c !== category));
+                    }
+                } else {
+                    setSelectedCategories(prev => [...prev, category]);
+                }
+            };
+
+            const startRound = () => {
+                const activePlayers = players.filter(p => p.lives > 0);
+                if (activePlayers.length < 2) {
+                    setGamePhase('GAME_OVER');
+                    return;
+                }
+
+                let wordsPool = [];
+                WORD_DATABASE.forEach(item => {
+                    if (selectedCategories.includes(item.category)) {
+                        wordsPool.push(item.comum);
+                        wordsPool.push(item.intruso);
+                    }
+                });
+                wordsPool = [...new Set(wordsPool)];
+
+                if(wordsPool.length < 2) {
+                    alert("Não há palavras suficientes nesta categoria!");
+                    return;
+                }
+
+                const index1 = Math.floor(Math.random() * wordsPool.length);
+                let index2 = Math.floor(Math.random() * wordsPool.length);
+                while (index1 === index2) {
+                    index2 = Math.floor(Math.random() * wordsPool.length);
+                }
+
+                const wordCommon = wordsPool[index1];
+                const wordIntruder = wordsPool[index2];
+
+                setCurrentRoundWords({
+                    comum: wordCommon,
+                    intruso: wordIntruder,
+                    category: "Aleatório / Misto"
+                });
+
+                const intruderIndex = Math.floor(Math.random() * activePlayers.length);
+                const intruderId = activePlayers[intruderIndex].id;
+
+                const shuffledIndices = activePlayers.map((_, index) => index).sort(() => Math.random() - 0.5);
+
+                const updatedPlayers = players.map(p => {
+                    if (p.lives <= 0) return p; 
+                    const isIntruder = p.id === intruderId;
+                    return {
+                        ...p,
+                        role: isIntruder ? 'intruder' : 'innocent',
+                        word: isIntruder ? wordIntruder : wordCommon,
+                        votesReceived: 0
+                    };
+                });
+
+                const livingPlayers = updatedPlayers.filter(p => !p.isDead);
+                const shuffledPlayers = [];
+                shuffledIndices.forEach(index => {
+                    shuffledPlayers.push(livingPlayers[index]);
+                });
+
+                setPlayers([...shuffledPlayers, ...updatedPlayers.filter(p => p.isDead)]);
+                setCurrentPlayerIndex(0);
+                setVotes({});
+                setRoundCount(prev => prev + 1);
+                setGamePhase('REVEAL_HANDOFF');
+            };
+
+            const submitVote = (voterId, targetId) => {
+                setVotes(prev => ({ ...prev, [voterId]: targetId }));
+                const nextIndex = currentPlayerIndex + 1;
+                const activePlayersCount = players.filter(p => !p.isDead).length;
+
+                if (nextIndex < activePlayersCount) {
+                    setCurrentPlayerIndex(nextIndex);
+                    setGamePhase('VOTING_HANDOFF');
+                } else {
+                    calculateResults();
+                }
+            };
+
+            const calculateResults = () => {
+                const activePlayers = players.filter(p => !p.isDead);
+                const voteCounts = {};
+                Object.values(votes).forEach(targetId => {
+                    voteCounts[targetId] = (voteCounts[targetId] || 0) + 1;
+                });
+
+                let maxVotes = 0;
+                Object.values(voteCounts).forEach(count => {
+                    if (count > maxVotes) maxVotes = count;
+                });
+
+                const mostVotedIds = Object.keys(voteCounts).filter(id => voteCounts[id] === maxVotes);
+                const intruder = activePlayers.find(p => p.role === 'intruder');
+                const intruderCaught = mostVotedIds.includes(String(intruder.id));
+
+                let message = "";
+                let updatedPlayers = [...players];
+
+                if (intruderCaught) {
+                    message = `O Intruso foi descoberto! Era ${intruder.name}.`;
+                    updatedPlayers = updatedPlayers.map(p => {
+                        if (p.id === intruder.id) return { ...p, lives: p.lives - 1 };
+                        return p;
+                    });
+                } else {
+                    message = `O Intruso escapou! Era ${intruder.name}. Todos os inocentes perdem 1 vida.`;
+                    updatedPlayers = updatedPlayers.map(p => {
+                        if (p.role === 'innocent' && !p.isDead) return { ...p, lives: p.lives - 1 };
+                        return p;
+                    });
+                }
+
+                updatedPlayers = updatedPlayers.map(p => ({ ...p, isDead: p.lives <= 0 }));
+                setPlayers(updatedPlayers);
+                setRoundResult({
+                    message,
+                    intruderName: intruder.name,
+                    wordCommon: currentRoundWords.comum,
+                    wordIntruder: currentRoundWords.intruso,
+                    votes: voteCounts,
+                    category: currentRoundWords.category
+                });
+                setGamePhase('RESULTS');
+            };
+
+            const checkWinner = () => {
+                const survivors = players.filter(p => p.lives > 0);
+                if (survivors.length === 1) return survivors[0];
+                if (survivors.length === 0) return { name: "Ninguém (Empate Total)" };
+                return null;
+            };
+
+            // --- RENDERIZAÇÃO ---
+
+            return (
+                <div className="relative w-full">
+                    {/* Botão de Tela Cheia Fixo */}
+                    <button onClick={toggleFullScreen} className="fixed top-4 right-4 z-50 bg-slate-800/80 text-slate-300 p-2 rounded-full backdrop-blur hover:bg-slate-700 hover:text-white transition-all shadow-lg">
+                        <Maximize size={20} />
+                    </button>
+
+                    {gamePhase === 'SETUP' && (
+                        <div className="min-h-screen bg-slate-900 text-white p-4 flex flex-col items-center justify-center font-sans">
+                            <h1 className="text-3xl md:text-4xl font-bold mb-2 text-purple-400 flex items-center gap-2 text-center">
+                            <Users size={32} className="md:w-10 md:h-10" /> O Intruso
+                            </h1>
+                            <p className="text-slate-400 mb-6 text-center text-sm md:text-base">Descubra quem tem a palavra diferente.</p>
+                            
+                            <div className="w-full max-w-md bg-slate-800 p-4 md:p-6 rounded-xl shadow-lg border border-slate-700 mb-6">
+                            
+                            {/* Correção Mobile: flex-col em telas pequenas (sm), flex-row em telas maiores */}
+                            <div className="flex flex-col sm:flex-row gap-2 mb-4">
+                                <input
+                                type="text"
+                                value={newPlayerName}
+                                onChange={(e) => setNewPlayerName(e.target.value)}
+                                onKeyPress={(e) => e.key === 'Enter' && addPlayer()}
+                                placeholder="Nome do jogador"
+                                className="w-full sm:flex-1 bg-slate-700 border-none rounded-lg p-3 text-white focus:ring-2 focus:ring-purple-500 outline-none"
+                                />
+                                <button onClick={addPlayer} className="w-full sm:w-auto bg-purple-600 hover:bg-purple-700 text-white p-3 rounded-lg transition-colors font-bold">Adicionar</button>
+                            </div>
+
+                            <ul className="space-y-2 mb-6 max-h-40 overflow-y-auto">
+                                {players.map(player => (
+                                <li key={player.id} className="flex justify-between items-center bg-slate-700/50 p-3 rounded-lg">
+                                    <span className="font-medium truncate max-w-[150px]">{player.name}</span>
+                                    <div className="flex items-center gap-1 text-red-400 whitespace-nowrap"><Heart size={16} fill="currentColor" /> {player.lives}</div>
+                                </li>
+                                ))}
+                                {players.length === 0 && <li className="text-slate-500 text-center italic">Nenhum jogador adicionado.</li>}
+                            </ul>
+                            
+                            <div className="mb-6 pt-4 border-t border-slate-700">
+                                <p className="text-xs text-slate-400 mb-2 flex items-center gap-1"><Filter size={12}/> Pool de Palavras:</p>
+                                <div className="flex flex-wrap gap-2">
+                                {ALL_CATEGORIES.map(cat => (
+                                    <button key={cat} onClick={() => toggleCategory(cat)} className={`text-xs px-3 py-1 rounded-full border transition-colors flex items-center gap-1 ${selectedCategories.includes(cat) ? 'bg-purple-900/50 border-purple-500 text-purple-200' : 'bg-slate-700 border-slate-600 text-slate-500'}`}>
+                                    {selectedCategories.includes(cat) ? <Check size={10}/> : <XIcon size={10}/>} {cat}
+                                    </button>
+                                ))}
+                                </div>
+                                <p className="text-[10px] text-slate-500 mt-2 italic">Sorteio aleatório nas categorias marcadas.</p>
+                            </div>
+
+                            <button onClick={startRound} disabled={players.length < MIN_PLAYERS || selectedCategories.length === 0} className={`w-full py-4 rounded-xl font-bold text-lg flex items-center justify-center gap-2 ${players.length >= MIN_PLAYERS && selectedCategories.length > 0 ? 'bg-green-500 hover:bg-green-600 text-white shadow-lg shadow-green-500/20' : 'bg-slate-600 text-slate-400 cursor-not-allowed'}`}>
+                                <Play size={20} /> Iniciar Jogo
+                            </button>
+                            {players.length < MIN_PLAYERS && <p className="text-xs text-center mt-2 text-slate-500">Mínimo de {MIN_PLAYERS} jogadores.</p>}
+                            </div>
+                        </div>
+                    )}
+
+                    {(gamePhase === 'REVEAL_HANDOFF' || gamePhase === 'VOTING_HANDOFF') && (
+                        <div className="min-h-screen bg-slate-900 text-white p-4 flex flex-col items-center justify-center text-center">
+                            <div className="mb-6">{gamePhase === 'VOTING_HANDOFF' ? <Vote size={64} className="text-yellow-500 mx-auto" /> : <EyeOff size={64} className="text-blue-500 mx-auto" />}</div>
+                            <h2 className="text-2xl font-bold text-slate-300 mb-2">Passe o dispositivo para:</h2>
+                            <h1 className="text-4xl sm:text-5xl font-black text-white mb-8 tracking-tight text-purple-400 break-words max-w-full px-4">{currentPlayer?.name}</h1>
+                            <p className="text-slate-400 mb-8 max-w-xs mx-auto text-sm">Certifique-se de que ninguém mais esteja olhando para a tela.</p>
+                            <button onClick={() => setGamePhase(gamePhase === 'VOTING_HANDOFF' ? 'VOTING_CONTENT' : 'REVEAL_CONTENT')} className="w-full max-w-xs bg-purple-600 hover:bg-purple-700 text-white font-bold py-5 rounded-2xl text-xl shadow-lg shadow-purple-900/50 active:scale-95 transition-all">
+                            Eu sou {currentPlayer?.name}
+                            </button>
+                        </div>
+                    )}
+
+                    {gamePhase === 'REVEAL_CONTENT' && (
+                        <div className="min-h-screen bg-slate-800 text-white p-4 flex flex-col items-center justify-center text-center border-8 border-slate-900">
+                            <div className="mb-4"><span className="bg-slate-700 text-slate-300 text-xs px-2 py-1 rounded-full uppercase tracking-widest">{currentRoundWords.category}</span></div>
+                            <h3 className="text-xl text-slate-400 mb-6">Sua palavra secreta é:</h3>
+                            <div className="bg-white text-slate-900 px-6 py-6 rounded-lg shadow-2xl mb-12 transform rotate-1 max-w-full">
+                            {/* Correção Mobile: Texto responsivo para palavras longas */}
+                            <h1 className="text-3xl sm:text-4xl md:text-5xl font-black uppercase tracking-wider break-words">{currentPlayer.word}</h1>
+                            </div>
+                            <p className="text-sm text-slate-400 mb-8 px-4">Memorize sua palavra.<br/>Você terá que dar uma dica sobre ela em breve.</p>
+                            <button onClick={() => { if (currentPlayerIndex < activePlayers.length - 1) { setCurrentPlayerIndex(prev => prev + 1); setGamePhase('REVEAL_HANDOFF'); } else { setGamePhase('DISCUSSION'); } }} className="w-full max-w-xs bg-slate-700 hover:bg-slate-600 text-white font-bold py-4 rounded-xl border border-slate-500">Ocultar e Passar</button>
+                        </div>
+                    )}
+
+                    {gamePhase === 'DISCUSSION' && (
+                        <div className="min-h-screen bg-indigo-900 text-white p-4 flex flex-col items-center justify-center text-center">
+                            <Users size={64} className="text-white/80 mb-4 animate-pulse" />
+                            <h1 className="text-2xl sm:text-3xl font-bold mb-2">Hora da Discussão</h1>
+                            <p className="text-indigo-200 mb-6 text-sm">Modo: <strong className="text-white uppercase">{currentRoundWords.category}</strong></p>
+                            <div className="bg-white/10 p-4 rounded-xl mb-8 backdrop-blur-sm w-full max-w-md">
+                            <ol className="text-left list-decimal list-inside space-y-3 text-base sm:text-lg">
+                                <li>Cada jogador dá uma <strong>dica curta</strong>.</li>
+                                <li>Debatam quem é o Intruso.</li>
+                                <li>O Intruso tenta se misturar.</li>
+                            </ol>
+                            </div>
+                            <button onClick={() => { setCurrentPlayerIndex(0); setGamePhase('VOTING_HANDOFF'); }} className="w-full max-w-md bg-green-500 hover:bg-green-600 text-white font-bold py-5 rounded-2xl text-xl shadow-xl shadow-green-900/20">Iniciar Votação Secreta</button>
+                        </div>
+                    )}
+
+                    {gamePhase === 'VOTING_CONTENT' && (
+                        <div className="min-h-screen bg-slate-900 text-white p-4 flex flex-col font-sans">
+                            <h2 className="text-lg text-center text-slate-400 mb-2">Votação de <strong className="text-white">{currentPlayer.name}</strong></h2>
+                            <h3 className="text-2xl font-bold text-center mb-6">Quem é o Intruso?</h3>
+                            <div className="grid grid-cols-1 gap-3 mb-8 overflow-y-auto flex-1">
+                            {activePlayers.filter(p => p.id !== currentPlayer.id).map(target => (
+                                <button key={target.id} onClick={() => submitVote(currentPlayer.id, target.id)} className="flex items-center justify-between bg-slate-800 hover:bg-slate-700 border border-slate-700 p-4 rounded-xl transition-colors">
+                                <span className="text-lg font-medium">{target.name}</span>
+                                <div className="bg-red-500/10 text-red-400 px-2 py-1 rounded text-xs border border-red-500/20">Suspeito</div>
+                                </button>
+                            ))}
+                            </div>
+                            <p className="text-xs text-center text-slate-500 mb-2">Seu voto é secreto.</p>
+                        </div>
+                    )}
+
+                    {gamePhase === 'RESULTS' && (
+                        <div className="min-h-screen bg-slate-900 text-white p-4 flex flex-col items-center justify-center text-center">
+                            <div className="w-full max-w-md bg-slate-800 rounded-2xl overflow-hidden shadow-2xl border border-slate-700">
+                            <div className="bg-slate-950 p-6 border-b border-slate-800">
+                                <h2 className="text-xl font-bold text-slate-400 uppercase tracking-widest text-xs mb-1">Resultado da Rodada</h2>
+                                <h1 className="text-2xl font-bold text-white leading-tight">{roundResult.message}</h1>
+                            </div>
+                            <div className="p-6 space-y-4">
+                                <div className="flex justify-around text-sm gap-2">
+                                <div className="bg-slate-700/50 p-3 rounded-lg w-1/2"><p className="text-slate-400 text-xs uppercase">Comum</p><p className="font-bold text-lg break-words">{roundResult.wordCommon}</p></div>
+                                <div className="bg-purple-900/30 p-3 rounded-lg w-1/2 border border-purple-500/30"><p className="text-purple-300 text-xs uppercase">Intruso</p><p className="font-bold text-lg text-purple-200 break-words">{roundResult.wordIntruder}</p></div>
+                                </div>
+                                <div className="mt-4">
+                                <h3 className="text-left text-sm font-bold text-slate-400 mb-2">Placar de Vidas:</h3>
+                                <ul className="space-y-2">
+                                    {players.map(p => (
+                                    <li key={p.id} className={`flex justify-between items-center p-2 rounded ${p.lives <= 0 ? 'bg-red-900/20 opacity-60' : 'bg-slate-700/30'}`}>
+                                        <span className="flex items-center gap-2 max-w-[70%]"><span className="truncate">{p.lives <= 0 && <Skull size={14} />} {p.name}</span> {p.role === 'intruder' && <span className="text-[10px] bg-purple-600 px-1 rounded text-white ml-1">Intruso</span>}</span>
+                                        <div className="flex gap-1">{Array.from({length: Math.max(0, p.lives)}).map((_, i) => <Heart key={i} size={14} className="text-red-500 fill-current" />)}</div>
+                                    </li>
+                                    ))}
+                                </ul>
+                                </div>
+                            </div>
+                            <div className="p-4 bg-slate-950">
+                                {checkWinner() ? <button onClick={() => setGamePhase('GAME_OVER')} className="w-full bg-yellow-600 hover:bg-yellow-700 text-white font-bold py-3 rounded-lg">Ver Vencedor</button> : <button onClick={startRound} className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-lg flex items-center justify-center gap-2"><RefreshCw size={20} /> Próxima Rodada</button>}
+                            </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {gamePhase === 'GAME_OVER' && (
+                        <div className="min-h-screen bg-gradient-to-b from-slate-900 to-slate-800 text-white p-4 flex flex-col items-center justify-center text-center">
+                            <Award size={80} className="text-yellow-400 mb-6" />
+                            <h1 className="text-3xl font-black text-white mb-2">Fim de Jogo!</h1>
+                            {checkWinner() ? <div className="mb-8"><p className="text-slate-400 text-lg">O grande sobrevivente é:</p><p className="text-4xl sm:text-5xl font-bold text-yellow-400 mt-4 break-words">{checkWinner().name}</p></div> : <div className="mb-8"><p className="text-slate-400">Não restaram sobreviventes.</p></div>}
+                            <button onClick={() => { setPlayers([]); setGamePhase('SETUP'); setRoundCount(0); }} className="bg-slate-700 hover:bg-slate-600 text-white font-bold py-3 px-8 rounded-full border border-slate-500">Jogar Novamente</button>
+                        </div>
+                    )}
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
